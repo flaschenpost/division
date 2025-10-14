@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Royal Brocade Texture (Babylon.js)</title>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+    <script src="babylon.grassProceduralTexture.js"></script>
+    <style>
+body, html {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Inter', sans-serif;
+  background-color: #1a1a2e; /* Deep space background */
+}
+        #renderCanvas {
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+        .info-card {
+          position: absolute;
+          top: 20px;
+          right: 20px;
+          background: rgba(0, 0, 0, 0.7);
+          color: #fff;
+          padding: 15px;
+          border-radius: 8px;
+          box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+          max-width: 300px;
+          z-index: 10;
+        }
+    </style>
+  </head>
+  <body>
+
+    <canvas id="renderCanvas"></canvas>
+
+    <div class="info-card">
+      <h2 style="margin-top:0; font-size: 1.25rem; color: #ffeb3b;">Royal Brocade Texture</h2>
+      <p style="font-size: 0.85rem;">This texture is procedurally generated using GLSL shader code.</p>
+      <p style="font-size: 0.85rem;"><strong>Controls:</strong> Click and drag to rotate the view. Scroll to zoom.</p>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("renderCanvas");
+      const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+
+      const BROCADE_SHADER_NAME = "brocadeShader";
+
+      // 1. Register the GLSL Fragment Shader Code in the ShadersStore
+      BABYLON.Effect.ShadersStore[BROCADE_SHADER_NAME + "FragmentShader"] = 
+        `#ifdef GL_ES
+            precision highp float;
+            #endif
+
+            varying vec2 vUV;
+            uniform float time;
+            uniform float scale;
+            uniform vec3 redColor;
+            uniform vec3 goldColor;
+            void main(void) {
+                vec2 uv = vUV * scale;
+
+                // 1. Coarse Pattern Generation (Brocade Motifs)
+                float patternA = sin(uv.x * 0.6 + time * 0.017);
+                float patternB = sin(uv.y * 0.5 + time * 0.014);
+
+                float brocadePattern = patternA * patternB ;
+
+                // Apply high contrast (simulating sharp woven edges)
+                float goldMask = clamp(brocadePattern * 0.6 + 0.2, 0.0, 1.0);
+                goldMask = pow(goldMask, 2.0); 
+
+                // Albedo (Color)
+                vec3 albedoColor = mix(redColor, goldColor, goldMask);
+
+                gl_FragColor = vec4(albedoColor, 1.0);
+            }
+        `;
+
+
+      // --- Custom Procedural Texture Class ---
+      class BrocadeTexture extends BABYLON.ProceduralTexture {
+        constructor(name, size, scene) {
+          // FIX: Corrected argument order:
+          // 1. Name, 2. Size, 3. Fragment (Shader Name String), 4. Scene, 5. Uniforms Array
+          super(name, size, BROCADE_SHADER_NAME, scene, ["time", "scale", "redColor", "goldColor"]); 
+
+          this.name = name;
+          this.set= true;
+
+          // Define initial uniform values
+          this.redColor = new BABYLON.Color3.FromHexString("#7F001D"); // Deep Red/Crimson
+          this.goldColor = new BABYLON.Color3.FromHexString("#D4AF37"); // Gold
+          this.scale = 300.0;
+          this.time = 1.0;
+
+          this.updateTexture(true);
+        }
+
+        updateTexture(force = false) {
+          if (force) {
+            this.setFloat("scale", this.scale);
+            this.setColor3("redColor", this.redColor);
+            this.setColor3("goldColor", this.goldColor);
+          }
+          this.setFloat("time", this.time);
+          this.time += this.getScene().getEngine().getDeltaTime() / 1000.0 * 0.1; // Slow animation
+        }
+
+        // Override render to update uniforms on every frame (for time/animation)
+        render(clear, use16Bits) {
+          this.updateTexture(false);
+          super.render(clear, use16Bits);
+        }
+      }
+      // --- End Custom Procedural Texture Class ---
+
+      const createSinks = function(ground, size){
+        const positions = ground.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+        const vertexCount = ground.getTotalVertices();
+        const sinkPoints = [
+          { x: 0, z: 0 }, // Corresponds to [3, 3] in 0-10 system
+        ];
+
+        const sinkRadius = 0.4*size; // Radius of the sink on the plane
+        const sinkDepth = -0.3*size; // Depth of the sink (negative for a depression)
+
+        // Iterate through all vertices
+        for (let i = 0; i < vertexCount; i++) {
+          // Positions are stored as [x1, y1, z1, x2, y2, z2, ...]
+          const x = positions[i * 3];
+          const y = positions[i * 3 + 1]; // y is initially 0
+          const z = positions[i * 3 + 2];
+
+          let newY = y; // Start with the current Y (which is 0)
+
+          // Check distance to each sink center
+          for (const sink of sinkPoints) {
+            // Calculate the squared distance in the XZ plane
+            const dx = x - sink.x;
+            const dz = z - sink.z;
+            const distanceSquared = dx * dx + dz * dz;
+
+            // If the vertex is inside the sink radius (squared check for performance)
+            if (distanceSquared < sinkRadius * sinkRadius) {
+              const distance = Math.sqrt(distanceSquared);
+
+              // Normalize distance: 0 at center, 1 at edge
+              const normalizedDistance = distance / (sinkRadius*0.8);
+
+              // Use a smooth, spherical-like function for the sink profile
+              // e.g., an inverted paraboloid or cosine curve
+              //const depthFactor = Math.cos(normalizedDistance * Math.PI) * 0.5 + 0.5;
+
+              // Apply the depth, making sure to choose the deepest sink effect
+              const calculatedSinkY = sinkDepth * (1-normalizedDistance *normalizedDistance);
+
+              // Since we're sinking *down* (negative Y), taking the minimum Y value is correct.
+              newY = Math.min(newY, calculatedSinkY);
+            }
+          }
+
+          // Update the vertex's Y position
+          positions[i * 3 + 1] = newY; 
+        }
+
+        // Update the mesh geometry with the new positions
+        ground.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
+        ground.createNormals(); // Recalculate normals for proper lighting/shading
+      }
+
+      const createScene = function () {
+        const scene = new BABYLON.Scene(engine);
+        scene.clearColor = new BABYLON.Color3.FromHexString("#1a1a2e");
+
+        // 1. Camera and Lighting
+        const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 2, Math.PI / 2.5, 4.0, BABYLON.Vector3(0,-2,0), scene);
+        camera.attachControl(canvas, true);
+        camera.wheelPrecision = 50;
+
+        // Environment lighting for PBR material
+        // Reliable, simple studio environment.
+        const hdrTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/studio.env", scene);
+        scene.environmentTexture = hdrTexture;
+
+        // Hemispheric light for general ambient illumination
+        new BABYLON.HemisphericLight("hemiLight", new BABYLON.Vector3(0, 1, 0), scene).intensity = 0.5;
+
+        // Directional light for strong highlights (crucial for PBR metallic look)
+        const dirLight = new BABYLON.DirectionalLight("dirLight", new BABYLON.Vector3(-0.5, -0.5, -1), scene);
+        dirLight.intensity = 5; // Increased for strong contrast
+
+        // 2. Create Brocade Texture
+        //const brocadeTexture = new BrocadeTexture("brocadeTex", 512, scene);
+        const brocadeTexture = new BABYLON.GrassProceduralTexture("texture", 28, scene);
+        redColor = new BABYLON.Color3.FromHexString("#7F001D"); // Deep Red/Crimson
+        goldColor = new BABYLON.Color3.FromHexString("#D4AF37"); // Gold
+        brocadeTexture.grassColors=[redColor, goldColor, new BABYLON.Color3.FromHexString("#5F201D")];
+        brocadeTexture.groundColor=new BABYLON.Color3.FromHexString("#00FF1D");
+        
+        //brocadeTexture.refreshRate = BABYLON.Texture.REFRESHRATE_RENDER; // Update every frame
+
+        // 3. Create PBR Material
+        const brocadeMaterial = new BABYLON.PBRMaterial("brocadeMat", scene);
+        brocadeMaterial.albedoTexture = brocadeTexture;
+
+        // Set metallic/roughness to average values. The light reflections from the environment 
+        // and the directional light should now clearly show the metallic sheen.
+        brocadeMaterial.metallic = 0.5;
+        brocadeMaterial.roughness = 0.5;
+        brocadeMaterial.useRoughnessFromMetallicTextureGreen = false;
+        brocadeMaterial.useMetallicFromMetallicTextureBlue = false;
+
+        // 4. Create Mesh
+        const size=0.2;
+        const subdivisions=50;
+        const baseChunk = BABYLON.MeshBuilder.CreateGround("sinkingGround", {
+          width: size,
+          height: size,
+          subdivisions: subdivisions,
+          updatable: true // Crucial for modifying vertices later
+        }, scene);
+        baseChunk.material = brocadeMaterial;
+        createSinks(baseChunk, size);
+        baseChunk.isVisible=false;
+
+        const flatChunk = BABYLON.MeshBuilder.CreateGround("flatGround", {
+          width: size,
+          height: size,
+          subdivisions: 2,
+          updatable: false // Crucial for modifying vertices later
+        }, scene);
+        flatChunk.rotation.y = Math.PI / 2;
+        flatChunk.material = brocadeMaterial;
+        flatChunk.isVisible=false;
+        const repetitionCount = 10;
+        const totalSize = size * repetitionCount;
+
+        // To center the total grid (10x10), the starting point is -(totalSize/2)
+        const startPosx = -totalSize / 2;
+        const startPosz = -totalSize / 2;
+
+        for (let x = 0; x < repetitionCount; x++) {
+          for (let z = 0; z < repetitionCount; z++) {
+            // Create an instance of the base mesh
+            const instance = baseChunk.createInstance(`chunkInstance_${x}_${z}`);
+
+            // Calculate the world position for this chunk
+            // The * (size/2) offset centers each chunk
+            instance.position.x = startPosx + size * x + (size / 2);
+            instance.position.z = startPosz + size * z + (size / 2);
+          }
+        }
+        for (let x = 0; x < 2; x++) {
+          for (let z = -2; z < repetitionCount+2; z++) {
+            // Create an instance of the base mesh
+            const instance1 = flatChunk.createInstance(`flatInstance1_${x}_${z}`);
+
+            instance1.position.x = startPosx + size * (x+repetitionCount) + (size / 2);
+            instance1.position.z = startPosz + size * z + (size / 2);
+            
+            const instance2 = flatChunk.createInstance(`flatInstance2_${x}_${z}`);
+
+            instance2.position.x = startPosx - size * x - (size / 2);
+            instance2.position.z = startPosz + size * z + (size / 2);
+
+            const instance3 = flatChunk.createInstance(`flatInstance3_${x}_${z}`);
+
+            instance3.position.x = startPosx + size * z + (size / 2);
+            instance3.position.z = startPosz + size * (x+repetitionCount) + (size / 2);
+
+            const instance4 = flatChunk.createInstance(`flatInstance4_${x}_${z}`);
+
+            instance4.position.x = startPosx + size * z + (size / 2);
+            instance4.position.z = startPosz - size * x - (size / 2);
+          }
+        }
+        return scene;
+      };
+
+      const scene = createScene();
+
+      // Render loop
+      engine.runRenderLoop(function () {
+        scene.render();
+      });
+
+      // Handle window resize
+      window.addEventListener("resize", function () {
+        engine.resize();
+      });
+    </script>
+  </body>
+</html>
