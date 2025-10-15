@@ -7,6 +7,7 @@
     <script src="https://cdn.babylonjs.com/babylon.js"></script>
     <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
     <script src="babylon.grassProceduralTexture.js"></script>
+    <script src="havok/HavokPhysics_umd.js"></script>
     <style>
 body, html {
   margin: 0;
@@ -41,15 +42,15 @@ body, html {
     <canvas id="renderCanvas"></canvas>
 
     <div class="info-card">
-      <h2 style="margin-top:0; font-size: 1.25rem; color: #ffeb3b;">Royal Brocade Texture</h2>
-      <p style="font-size: 0.85rem;">This texture is procedurally generated using GLSL shader code.</p>
-      <p style="font-size: 0.85rem;"><strong>Controls:</strong> Click and drag to rotate the view. Scroll to zoom.</p>
+      <h2 style="margin-top:0; font-size: 1.25rem; color: #ffeb3b;">Division und Multiplikation</h2>
     </div>
 
     <script>
+      
+      
       const canvas = document.getElementById("renderCanvas");
-      const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
 
+      const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, disableWebGL2Support: false });
       const BROCADE_SHADER_NAME = "brocadeShader";
 
       /*
@@ -162,7 +163,7 @@ body, html {
               const calculatedSinkY = sinkDepth * (1-normalizedDistance *normalizedDistance);
 
               // Since we're sinking *down* (negative Y), taking the minimum Y value is correct.
-              newY = Math.min(newY, calculatedSinkY);
+                newY = Math.min(newY, calculatedSinkY);
             }
           }
 
@@ -174,20 +175,44 @@ body, html {
         ground.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
         ground.createNormals(); // Recalculate normals for proper lighting/shading
       }
+          
+	    function makeCurve(range, nbSteps){
+        const path = [];
+          path.push(new BABYLON.Vector3(0.1,0,0));
+          path.push(new BABYLON.Vector3(0.2,0,0));
+          path.push(new BABYLON.Vector3(0.4,0,0));
+          path.push(new BABYLON.Vector3(1.9,0,0));
+          return path;
+          /*
+        const stepSize = range / nbSteps;
+        for (let i = -range / 2; i < range / 2; i += stepSize ) {
+		    let t = i  / Math.PI * 2;
+            let x =   Math.sin(t) + i;
+            path.push(new BABYLON.Vector3(x, 0, 0 ))
+        }*/
+        return path;
+    };
 
-      const createScene = function () {
+      async function createScene(){
+        havokInstance = await HavokPhysics();
+        globalThis.HK = havokInstance;
+        const hk = new BABYLON.HavokPlugin(true, havokInstance);
+
         const scene = new BABYLON.Scene(engine);
         scene.clearColor = new BABYLON.Color3.FromHexString("#1a1a2e");
+        // enable physics in the scene with a gravity
+        scene.enablePhysics(new BABYLON.Vector3(0, -9.8, 0), hk);
+
 
         // 1. Camera and Lighting
         //const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 1.8, Math.PI / 3, 3.4, BABYLON.Vector3(0,0,0), scene);
         const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 2, Math.PI / 3, 2.8, BABYLON.Vector3(0.2,0.3,0.1), scene);
-        //camera.attachControl(canvas, true);
-        //camera.wheelPrecision = 50;
+        camera.attachControl(canvas, true);
+        camera.wheelPrecision = 50;
 
         // Environment lighting for PBR material
         // Reliable, simple studio environment.
-        const hdrTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/studio.env", scene);
+          const hdrTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/studio.env", scene);
         scene.environmentTexture = hdrTexture;
 
         // Hemispheric light for general ambient illumination
@@ -229,10 +254,22 @@ body, html {
 
         // Set metallic/roughness to average values. The light reflections from the environment 
         // and the directional light should now clearly show the metallic sheen.
-        brocadeMaterial.metallic = 0.5;
-        brocadeMaterial.roughness = 0.5;
+          brocadeMaterial.metallic = 0.5;
+        brocadeMaterial.roughness = 0.7;
         brocadeMaterial.useRoughnessFromMetallicTextureGreen = true;
-        brocadeMaterial.useMetallicFromMetallicTextureBlue = true;
+        brocadeMaterial.useMetallicFromMetallicTextureRed = true;
+
+        const brocadeDarkMaterial = new BABYLON.PBRMaterial("brocadeDarkMat", scene);
+        //brocadeDarkMaterial.albedoTexture = brocadeTexture;
+
+
+        // Set metallic/roughness to average values. The light reflections from the environment 
+        // and the directional light should now clearly show the metallic sheen.
+          brocadeDarkMaterial.albedoColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
+        brocadeDarkMaterial.metallic = 0.1;
+        brocadeDarkMaterial.roughness = 0.2;
+        brocadeDarkMaterial.useRoughnessFromMetallicTextureGreen = false;
+        brocadeDarkMaterial.useMetallicFromMetallicTextureRed = false;
 
         const baseY=-0.2;
         const boxwid = 3;
@@ -276,6 +313,18 @@ body, html {
         baseChunk.isVisible=false;
         baseChunk.isPickable = true; // Ensure the mesh can be picked
 
+        const baseDarkChunk = BABYLON.MeshBuilder.CreateGround("sinkingDarkGround", {
+          width: size,
+          height: size,
+          subdivisions: subdivisions,
+          updatable: true // Crucial for modifying vertices later
+        }, scene);
+        baseDarkChunk.material = brocadeDarkMaterial;
+        baseDarkChunk.position.y=0.04+baseY;
+        createSinks(baseDarkChunk, size);
+        baseDarkChunk.isVisible=false;
+        baseDarkChunk.isPickable = true; // Ensure the mesh can be picked
+
         const flatChunk = BABYLON.MeshBuilder.CreateGround("flatGround", {
           width: size,
           height: size,
@@ -307,8 +356,13 @@ body, html {
 
         for (let x = 0; x < repetitionCount; x++) {
           for (let z = 0; z < repetitionCount; z++) {
-            // Create an instance of the base mesh
-            const instance = baseChunk.createInstance(`chunkInstance_${x}_${z}`);
+            var instance;
+            if((z+x) % 2 > 0){
+              instance = baseChunk.createInstance(`chunkInstance_${x}_${z}`);
+            }
+            else{
+              instance = baseDarkChunk.createInstance(`chunkInstance_${x}_${z}`);
+            }
 
             // Calculate the world position for this chunk
             // The * (size/2) offset centers each chunk
@@ -319,7 +373,46 @@ body, html {
         }
         //const left = BABYLON.MeshBuilder.CreatePlane("left", {width:10,height:5}, scene); 
 
-        // Assuming 'mesh' is the mesh you want to check, and 'scene' is your BABYLON.Scene
+        const glassMaterial = new BABYLON.PBRMaterial("glassMaterial", scene);
+
+        // 2. Disable Metallic and Roughness for a clear, smooth glass surface
+        glassMaterial.metallic = 0;
+        glassMaterial.roughness = 0;
+        // 3. Set up Transparency (Alpha Blending)
+        glassMaterial.albedoColor = new BABYLON.Color3(1.0, 1.0, 1.0); // Clear white color
+        glassMaterial.alpha = 0.4; // Adjust for desired opacity
+
+
+        var curve = makeCurve(40,400);
+            
+        const radiusChange = (index, distance) => {
+          if(distance==0){
+            return 0;
+          }
+          else{
+            return 0.2+distance / 2;
+          }
+        };
+
+        const tube = BABYLON.MeshBuilder.CreateTube("ballpark", {path: curve, radius: 0.2, sideOrientation: BABYLON.Mesh.DOUBLESIDE, updatable:true, cap:BABYLON.Mesh.CAP_START}, scene);
+        //const cyl = BABYLON.MeshBuilder.CreateCylinder("ballpark", {height:4*size, diameterTop: 5*size, diameterBottom:3*size}, scene);
+        tube.material=glassMaterial;
+        tube.position.y=baseY + size;
+        tube.position.x=startPosx + 10.5*size;
+        tube.position.z=startPosz + 3.5*size;
+        tube.rotation.z = Math.PI / 2;
+        
+        const groundAggregate = new BABYLON.PhysicsAggregate(tube, BABYLON.PhysicsShapeType.MESH, { mass: 0}, scene);
+          groundAggregate.material.friction=1;
+          groundAggregate.material.restitution=0.1;
+        groundAggregate.material.angularDamping= 0.9;
+
+        const box = BABYLON.MeshBuilder.CreateBox("stopper", {width:0.1*size, height:0.3*size, depth:0.1});
+        box.position.x = startPosx+10*size;
+        box.position.z = startPosz+3*size;
+        box.position.y=baseY + 2*size;
+        box.isVisible=false;
+        const groundBoxAggregate = new BABYLON.PhysicsAggregate(box, BABYLON.PhysicsShapeType.MESH, { mass: 0}, scene);
 
         scene.onPointerObservable.add((pointerInfo) => {
           // 1. Check if the event is a pointer down (a click/tap)
@@ -328,51 +421,42 @@ body, html {
             const pickResult = pointerInfo.pickInfo;
 
             // 2. Check if the click hit *anything*
-            if (pickResult.hit) {
-              if(pickResult.pickedMesh.metadata){
-                const pos = pickResult.pickedMesh.metadata;
-                for (const ball of ballsVisible){
-                  ball.dispose();
-                }
-                ballsVisible = [];
+              if (pickResult.hit) {
+                if(pickResult.pickedMesh.metadata){
+                  const pos = pickResult.pickedMesh.metadata;
+                  for (const ball of ballsVisible){
+                    ball.dispose();
+                  }
+                  ballsVisible = [];
 
-                for(var x=0; x<=pos.col; x++){
-                  for (var z=0; z<=pos.row; z++){
-                    const instance = ballChunk.createInstance(`ballInstance${x}_${z}`);
-                    instance.position.y = 0.06+baseY;
-                    instance.position.x = startPosx + size*(9-x)+size/2;
-                    instance.position.z = startPosz + size*(9-z)+size/2;
-                    instance.isVisible=true;
-                    ballsVisible.push(instance);
+                  for(var x=0; x<=pos.col; x++){
+                    for (var z=0; z<=pos.row; z++){
+                      const instance = ballChunk.createInstance(`ballInstance${x}_${z}`);
+                      instance.position.y = z*size + 1.06+baseY + x*10*size;
+                      instance.position.x = startPosx + size*(10)+size/2+Math.random()/30;
+                      instance.position.z = startPosx + size*(3)+size/2;
+                      instance.isVisible=true;
+                      ballsVisible.push(instance);
+                      const sphereAggregate = new BABYLON.PhysicsAggregate(instance, BABYLON.PhysicsShapeType.SPHERE, { mass:0.1, restitution: 0.05 }, scene);
+                      sphereAggregate.material.friction=0.99;
+                      sphereAggregate.material.restitution=0.1;
+                      sphereAggregate.material.angularDamping= 0.999;
+                      // Assuming 'mesh' is the mesh you want to check, and 'scene' is your BABYLON.Scene
                   }
                 }
               }
-              // 3. Check if the click hit *your specific mesh*
-              /*
-                   if (pickResult.pickedMesh === mesh) {
-
-          // Retrieve the texture coordinates
-                     const u = pickResult.textureU;
-                     const v = pickResult.textureV;
-
-                     console.log(`Mesh clicked: ${mesh.name}`);
-                     console.log(`U coordinate: ${u.toFixed(4)}`);
-                     console.log(`V coordinate: ${v.toFixed(4)}`);
-
-        // You can now use U and V, for example, to sample a texture or draw a decal
-                   }
-               */
-      }
+              }
           }
         });
         return scene;
       };
 
-      const scene = createScene();
-
-      // Render loop
-      engine.runRenderLoop(function () {
-        scene.render();
+      createScene().then((scene) => {
+        engine.runRenderLoop(function () {
+          if (scene) {
+            scene.render();
+          }
+        });
       });
 
       // Handle window resize
