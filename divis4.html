@@ -3,11 +3,13 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Royal Brocade Texture (Babylon.js)</title>
+    <title>Multiplikation und Division</title>
     <script src="https://cdn.babylonjs.com/babylon.js"></script>
     <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
     <script src="babylon.grassProceduralTexture.js"></script>
     <script src="havok/HavokPhysics_umd.js"></script>
+    <script src="geom.js"></script>
+    <script src="actions.js"></script>
     <style>
 body, html {
   margin: 0;
@@ -43,190 +45,64 @@ body, html {
 
     <div class="info-card">
       <h2 style="margin-top:0; font-size: 1.25rem; color: #ffeb3b;">Division und Multiplikation</h2>
+      <div id="status"></div>
     </div>
 
     <script>
-      
-      
       const canvas = document.getElementById("renderCanvas");
+      const engine = new BABYLON.Engine(canvas, true );
 
-      const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, disableWebGL2Support: false });
-      const BROCADE_SHADER_NAME = "brocadeShader";
-
-      /*
-        // 1. Register the GLSL Fragment Shader Code in the ShadersStore
-      BABYLON.Effect.ShadersStore[BROCADE_SHADER_NAME + "FragmentShader"] = 
-        `#ifdef GL_ES
-            precision highp float;
-            #endif
-
-            varying vec2 vUV;
-            uniform float time;
-            uniform float scale;
-            uniform vec3 redColor;
-            uniform vec3 goldColor;
-            void main(void) {
-                vec2 uv = vUV * scale;
-
-              // 1. Coarse Pattern Generation (Brocade Motifs)
-                float patternA = sin(uv.x * 0.6 + time * 0.017);
-              float patternB = sin(uv.y * 0.5 + time * 0.014);
-
-              float brocadePattern = patternA * patternB ;
-
-              // Apply high contrast (simulating sharp woven edges)
-              float goldMask = clamp(brocadePattern * 0.6 + 0.2, 0.0, 1.0);
-              goldMask = pow(goldMask, 2.0); 
-
-              // Albedo (Color)
-              vec3 albedoColor = mix(redColor, goldColor, goldMask);
-
-              gl_FragColor = vec4(albedoColor, 1.0);
-            }
-      `;
-
-
-      // --- Custom Procedural Texture Class ---
-      class BrocadeTexture extends BABYLON.ProceduralTexture {
-        constructor(name, size, scene) {
-          // FIX: Corrected argument order:
-          // 1. Name, 2. Size, 3. Fragment (Shader Name String), 4. Scene, 5. Uniforms Array
-          super(name, size, BROCADE_SHADER_NAME, scene, ["time", "scale", "redColor", "goldColor"]); 
-
-          this.name = name;
-          this.set= true;
-
-          // Define initial uniform values
-          this.redColor = new BABYLON.Color3.FromHexString("#7F001D"); // Deep Red/Crimson
-          this.goldColor = new BABYLON.Color3.FromHexString("#D4AF37"); // Gold
-          this.scale = 300.0;
-          this.time = 1.0;
-
-          this.updateTexture(true);
-        }
-
-        updateTexture(force = false) {
-          if (force) {
-            this.setFloat("scale", this.scale);
-            this.setColor3("redColor", this.redColor);
-            this.setColor3("goldColor", this.goldColor);
-          }
-          this.setFloat("time", this.time);
-          this.time += this.getScene().getEngine().getDeltaTime() / 1000.0 * 0.1; // Slow animation
-        }
-
-        // Override render to update uniforms on every frame (for time/animation)
-        render(clear, use16Bits) {
-          this.updateTexture(false);
-          super.render(clear, use16Bits);
-        }
-      }
-      // --- End Custom Procedural Texture Class ---
-        */
-
-      const createSinks = function(ground, size){
-        const positions = ground.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-        const vertexCount = ground.getTotalVertices();
-        const sinkPoints = [ { x: 0, z: 0 } ];
-
-        const sinkRadius = 0.4*size; // Radius of the sink on the plane
-        const sinkDepth = -0.3*size; // Depth of the sink (negative for a depression)
-
-        // Iterate through all vertices
-        for (let i = 0; i < vertexCount; i++) {
-          // Positions are stored as [x1, y1, z1, x2, y2, z2, ...]
-          const x = positions[i * 3];
-          const y = positions[i * 3 + 1]; // y is initially 0
-          const z = positions[i * 3 + 2];
-
-          let newY = y; // Start with the current Y (which is 0)
-
-          // Check distance to each sink center
-          for (const sink of sinkPoints) {
-            // Calculate the squared distance in the XZ plane
-            const dx = x - sink.x;
-            const dz = z - sink.z;
-            const distanceSquared = dx * dx + dz * dz;
-
-            // If the vertex is inside the sink radius (squared check for performance)
-            if (distanceSquared < sinkRadius * sinkRadius) {
-              const distance = Math.sqrt(distanceSquared);
-
-              // Normalize distance: 0 at center, 1 at edge
-              const normalizedDistance = distance / (sinkRadius*0.8);
-
-              // Use a smooth, spherical-like function for the sink profile
-              // e.g., an inverted paraboloid or cosine curve
-              //const depthFactor = Math.cos(normalizedDistance * Math.PI) * 0.5 + 0.5;
-
-              // Apply the depth, making sure to choose the deepest sink effect
-              const calculatedSinkY = sinkDepth * (1-normalizedDistance *normalizedDistance);
-
-              // Since we're sinking *down* (negative Y), taking the minimum Y value is correct.
-                newY = Math.min(newY, calculatedSinkY);
-            }
-          }
-
-          // Update the vertex's Y position
-          positions[i * 3 + 1] = newY; 
-        }
-
-        // Update the mesh geometry with the new positions
-        ground.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
-        ground.createNormals(); // Recalculate normals for proper lighting/shading
-      }
-          
-      function makeCurve(range, nbSteps){
-        const path = [];
-        path.push(new BABYLON.Vector3(0.1,0,0));
-        path.push(new BABYLON.Vector3(0.2,0,0));
-        path.push(new BABYLON.Vector3(0.4,0,0));
-        path.push(new BABYLON.Vector3(1.9,0,0));
-        return path;
-        /*
-        const stepSize = range / nbSteps;
-        for (let i = -range / 2; i < range / 2; i += stepSize ) {
-        let t = i  / Math.PI * 2;
-            let x =   Math.sin(t) + i;
-            path.push(new BABYLON.Vector3(x, 0, 0 ))
-        }*/
-        return path;
+      const StateTypes={
+        basis:1,
+        division1: 10,
+        division2: 11,
+        multipl1: 20,
+        multipl2: 21
       };
 
-      function getDigitUVs(digitValue) {
-        // Digit value 0-9 corresponds to the tile index 0-9
-        const tileUVWidth = 0.1; // 30 / 300 = 0.1
-
-        // U coordinates for the current digit tile
-        const u_start = digitValue * tileUVWidth;
-        const u_end = u_start + tileUVWidth;
-
-        // V coordinates for the current digit tile (full height)
-        const v_start = 0;
-        const v_end = 1;
-
-        // UV array format for a plane: [u0, v0, u1, v1, u2, v2, u3, v3]
-        // Order: Bottom-Left, Bottom-Right, Top-Right, Top-Left (common for BABYLON planes)
-        return [
-          u_start, v_start, // Bottom-Left
-          u_end, v_start,   // Bottom-Right
-          u_end, v_end,     // Top-Right
-          u_start, v_end    // Top-Left
-        ];
+      const StateTypeMessages={
+        [StateTypes.basis]: "Drücke den roten Button zum Starten!",
+        [StateTypes.division1]: "Welche Mal-Aufgabe ergibt die Zahl?"
       }
 
-      function setNumber(numberToDisplay, digitMeshes) {
-        // 1. Convert the number to a three-digit string
-        const numStr = numberToDisplay.toString().padStart(3, '0'); // e.g., 5 -> "005"
+      function setStatus(state){
+        console.log("state = ", state);
+        console.log("stateMsg= ", StateTypeMessages[state]);
+        document.getElementById("status").innerHTML=StateTypeMessages[state];
+      }
 
-        for (var i=0; i<3; i++){
-          // 2. Get the digits
-          const digit = parseInt(numStr[i]);
-
-          digitMeshes[i].setVerticesData(BABYLON.VertexBuffer.UVKind, getDigitUVs(digit));
+      class State{
+        constructor(bereich){
+          this.bereich=bereich;
+          this.reset();
+        }
+        setFehler(){
+          this.fehler++;
+        }
+        setErfolg(){
+          this.erfolg++;
+        }
+        reset(){
+          this.x=0;
+          this.y=0;
+          this.fehler=0;
+          this.erfolg=0;
+          this.state = StateTypes.basis;
         }
 
+        randomXY(){
+          this.x = 1+Math.floor(Math.random() * this.bereich);
+          this.y = 1+Math.floor(Math.random() * this.bereich);
+          console.log(this);
+          let prod=this.x * this.y;
+          console.log(prod);
+          return prod;
+        }
       }
+
+      state = new State(10);
+      console.log(state);
+
 
       async function createScene(){
         havokInstance = await HavokPhysics();
@@ -238,62 +114,19 @@ body, html {
         scene.clearColor = new BABYLON.Color3.FromHexString("#1a1a2e");
         // enable physics in the scene with a gravity
         scene.enablePhysics(new BABYLON.Vector3(0, -2.7, 0), hk);
-        // Assuming your image is named 'digits_atlas.png'
-        const digitsTexture = new BABYLON.Texture("digit_strip_300_50.png", scene);
 
-
-        // Create a standard material to hold the texture
-        const digitMaterial = new BABYLON.StandardMaterial("digitMat", scene);
-        digitMaterial.diffuseTexture = digitsTexture;
-        digitMaterial.specularColor = new BABYLON.Color3(1, 1, 1); // No shine
-        digitMaterial.backFaceCulling = false; // Optional, so it's visible from both sides
-
-        const digitWidth = 0.15;
-        const digitHeight = 0.25;
         const baseY=-0.2;
+        const size=0.15;
+        const subdivisions=50;
+        const repetitionCount = 10;
 
+        const totalSize = size * repetitionCount;
 
-        // Create the three planes
-        const digitMesh1 = BABYLON.MeshBuilder.CreatePlane("digit1", { width: digitWidth, height: digitHeight }, scene);
-        const digitMesh2 = BABYLON.MeshBuilder.CreatePlane("digit2", { width: digitWidth, height: digitHeight }, scene);
-        const digitMesh3 = BABYLON.MeshBuilder.CreatePlane("digit3", { width: digitWidth, height: digitHeight }, scene);
+        const startPosx = -totalSize / 2;
+        const startPosz = -totalSize / 2;
 
-        const digitBaseX = 0.65;
-        const digitBaseY = 0.6+baseY;
-        const digitBaseZ = 0.6;
-        const distFactor=1.1;
-        // Position them on a wall (e.g., in the XZ plane facing +Y)
-        digitMesh3.position.set(digitBaseX, digitBaseY, digitBaseZ); // Left digit
-        digitMesh2.position.set(digitBaseX+distFactor*digitWidth, digitBaseY, digitBaseZ); // Middle digit
-        digitMesh1.position.set(digitBaseX+2*distFactor*digitWidth, digitBaseY, digitBaseZ); // Middle digit
-
-        digitMesh1.rotation.y=-Math.PI;
-        digitMesh2.rotation.y=-Math.PI;
-        digitMesh3.rotation.y=-Math.PI;
-        // Apply the same material to all three meshes
-        digitMesh1.material = digitMaterial;
-        digitMesh2.material = digitMaterial;
-        digitMesh3.material = digitMaterial;
-
-        digitMeshes = [digitMesh1, digitMesh2, digitMesh3];
-        setNumber(0, digitMeshes);
-
-        // Create a red material for the button
-        const redMat = new BABYLON.StandardMaterial("redButtonMat", scene);
-        redMat.diffuseColor = new BABYLON.Color3(1, 0, 0); // Bright Red
-        redMat.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2); // A little bit of shine
-        redMat.emissiveColor = new BABYLON.Color3(0.5, 0, 0); // Makes it glow a bit, good for buttons
-
-        // Create the sphere mesh for the button
-        const actionButton = BABYLON.MeshBuilder.CreateSphere("actionButton", { diameter: 0.2 , arc:0.5}, scene);
-        actionButton.rotation.x = Math.PI/2;
-
-        // Position it in your scene (adjust as needed)
-        // For example, let's place it a bit in front of your digits, maybe on the floor or slightly raised.
-        actionButton.position.set(digitBaseX, baseY+0.1, digitBaseZ+0.4); 
-
-        // Apply the red material
-        actionButton.material = redMat;
+        ballManager = new BallManager(scene, size, baseY, startPosx, startPosz)
+        ballManager.setNumber(0);
         const boxwid = 3;
 
         // 1. Camera and Lighting
@@ -304,8 +137,7 @@ body, html {
 
         // Environment lighting for PBR material
         // Reliable, simple studio environment.
-        const hdrTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/studio.env", scene);
-        scene.environmentTexture = hdrTexture;
+        scene.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/studio.env", scene); 
 
         // Hemispheric light for general ambient illumination
         new BABYLON.HemisphericLight("hemiLight", new BABYLON.Vector3(0, 1, 0), scene).intensity = 0.5;
@@ -320,188 +152,10 @@ body, html {
         const dirLight2 = new BABYLON.DirectionalLight("dirLight2", new BABYLON.Vector3(0, 1, 0), scene);
         dirLight2.intensity = 1; // Increased for strong contrast
 
-        const sandTexture = new BABYLON.Texture("Texturelabs_Paper_302S_klein.jpg", scene);
-        // 2. Create Brocade Texture
-        //const brocadeTexture = new BrocadeTexture("brocadeTex", 512, scene);
-        const brocadeTexture = new BABYLON.GrassProceduralTexture("texture", 28, scene);
-        redColor = new BABYLON.Color3.FromHexString("#7F001D"); // Deep Red/Crimson
-        goldColor = new BABYLON.Color3.FromHexString("#D4AF37"); // Gold
-        brocadeTexture.grassColors=[redColor, goldColor, new BABYLON.Color3.FromHexString("#5F201D")];
-        brocadeTexture.groundColor=new BABYLON.Color3.FromHexString("#00FF1D");
-        //brocadeTexture.refreshRate = BABYLON.Texture.REFRESHRATE_RENDER; // Update every frame
+        setWalls(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz);
 
-
-
-        // 3. Create PBR Material
-        const sandMaterial = new BABYLON.PBRMaterial("sandMat", scene);
-        sandMaterial.albedoTexture = sandTexture;
-
-        //sandMaterial.metallic = 0.5;
-        sandMaterial.roughness = 0.5;
-        //sandMaterial.useRoughnessFromMetallicTextureGreen = true;
-        //sandMaterial.useMetallicFromMetallicTextureBlue = true;
-
-        const brocadeMaterial = new BABYLON.PBRMaterial("brocadeMat", scene);
-        brocadeMaterial.albedoTexture = brocadeTexture;
-
-
-        // Set metallic/roughness to average values. The light reflections from the environment 
-        // and the directional light should now clearly show the metallic sheen.
-          brocadeMaterial.metallic = 0.5;
-        brocadeMaterial.roughness = 0.7;
-        brocadeMaterial.useRoughnessFromMetallicTextureGreen = true;
-        brocadeMaterial.useMetallicFromMetallicTextureRed = true;
-
-        const brocadeDarkMaterial = new BABYLON.PBRMaterial("brocadeDarkMat", scene);
-        //brocadeDarkMaterial.albedoTexture = brocadeTexture;
-
-
-        // Set metallic/roughness to average values. The light reflections from the environment 
-        // and the directional light should now clearly show the metallic sheen.
-          brocadeDarkMaterial.albedoColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
-        brocadeDarkMaterial.metallic = 0.1;
-        brocadeDarkMaterial.roughness = 0.2;
-        brocadeDarkMaterial.useRoughnessFromMetallicTextureGreen = false;
-        brocadeDarkMaterial.useMetallicFromMetallicTextureRed = false;
-
-        //const center = BABYLON.MeshBuilder.CreateBox("center", {size:0.1}, scene); 
-        const back = BABYLON.MeshBuilder.CreateBox("back", {width:boxwid, height:2, depth:0.01}, scene); 
-        back.material=sandMaterial;
-        back.position.z = -boxwid/2;
-        back.position.y = 1+baseY;
-        const leftwall = BABYLON.MeshBuilder.CreateBox("leftwall", {width:boxwid, height:2, depth:0.01}, scene); 
-        leftwall.material=sandMaterial;
-        leftwall.position.x = boxwid/2;
-        leftwall.position.y = 1+baseY;
-        leftwall.rotation.y=-Math.PI/2;
-        const rightwall = BABYLON.MeshBuilder.CreateBox("rightwall", {width:boxwid, height:2, depth:0.01}, scene); 
-        rightwall.material=sandMaterial;
-        rightwall.position.x = -boxwid/2;
-        rightwall.position.y = 1+baseY;
-        rightwall.rotation.y=Math.PI/2;
-        const bottomwall = BABYLON.MeshBuilder.CreateBox("bottomwall", {width:boxwid, height:boxwid, depth:0.01}, scene); 
-        bottomwall.material=sandMaterial;
-        //bottomwall.position.x = -boxwid/2;
-        bottomwall.position.y = -0.01+baseY;
-        bottomwall.rotation.x=Math.PI/2;
-        const frontwall = BABYLON.MeshBuilder.CreateBox("frontwall", {width:boxwid, height:0.1, depth:0.01}, scene); 
-        frontwall.material=sandMaterial;
-        frontwall.position.y = 0.05+baseY;
-        frontwall.position.z = boxwid/2;
-
-        const size=0.15;
-        const repetitionCount = 10;
-        const totalSize = size * repetitionCount;
-
-        const subdivisions=50;
-        const baseChunk = BABYLON.MeshBuilder.CreateGround("sinkingGround", {
-          width: size,
-          height: size,
-          subdivisions: subdivisions,
-          updatable: true // Crucial for modifying vertices later
-        }, scene);
-        baseChunk.material = brocadeMaterial;
-        baseChunk.position.y=0.04+baseY;
-        createSinks(baseChunk, size);
-        baseChunk.isVisible=false;
-        baseChunk.isPickable = true; // Ensure the mesh can be picked
-
-        // Create a dynamic texture
-        const dynamicTexture = new BABYLON.DynamicTexture("DynamicTexture", {width:370, height:33}, scene);
-        const ctx = dynamicTexture.getContext();
-        dynamicTexture.clear();
-        const numberstext = "1 2 3 4 5 6 7 8 9 10";
-        const font = "bold 20px Arial";
-
-        const startPosx = -totalSize / 2;
-        const startPosz = -totalSize / 2;
-
-        const textMaterial = new BABYLON.StandardMaterial("textMat", scene);
-        textMaterial.diffuseTexture=dynamicTexture;
-          console.log(textMaterial.diffuseTexture.vScale);
-          console.log(textMaterial.diffuseTexture.uScale);
-        textMaterial.diffuseTexture.uScale=-0.076;
-        textMaterial.diffuseTexture.uOffset=0.74133;
-        textMaterial.diffuseTexture.vScale=-0.8;
-        textMaterial.diffuseTexture.vOffset=0.9;
-
-        dynamicTexture.drawText(numberstext, null, null, font, "#112020", "#00FFFF", true, true);
-
-        const tafel = BABYLON.MeshBuilder.CreatePlane("tafel", {width:size*0.8, height:0.8*size}, scene); 
-          tafel.material=textMaterial;
-          tafel.position.y=baseY+0.3*size;
-          tafel.position.x=startPosx + 0.5*size;
-          tafel.position.z=startPosz + 10.5*size;
-          tafel.rotation.x=Math.PI/2;
-
-        const baseDarkChunk = BABYLON.MeshBuilder.CreateGround("sinkingDarkGround", {
-          width: size,
-          height: size,
-          subdivisions: subdivisions,
-          updatable: true // Crucial for modifying vertices later
-        }, scene);
-        baseDarkChunk.material = brocadeDarkMaterial;
-        baseDarkChunk.position.y=0.04+baseY;
-        createSinks(baseDarkChunk, size);
-        baseDarkChunk.isVisible=false;
-        baseDarkChunk.isPickable = true; // Ensure the mesh can be picked
-
-        const flatChunk = BABYLON.MeshBuilder.CreateGround("flatGround", {
-          width: size,
-          height: size,
-          subdivisions: 2,
-          updatable: false // Crucial for modifying vertices later
-        }, scene);
-        flatChunk.rotation.y = Math.PI / 2;
-        flatChunk.material = brocadeMaterial;
-        flatChunk.isVisible=false;
-        flatChunk.position.y=0.1+baseY;
-
-        var ballsVisible=[];
-        const ballChunk = BABYLON.MeshBuilder.CreateSphere("ballBase", { diameter: 0.6*size }, scene);
-        // Create a PBR Material
-        const steelMaterial = new BABYLON.PBRMaterial("steelMat", scene);
-
-        // Set properties for a metallic look
-        steelMaterial.metallic = 1.0; // 1.0 is fully metallic
-        steelMaterial.roughness = 0.2; // A low value (0.0 to 0.3) for polished, shiny steel
-        ballChunk.material=steelMaterial;
-        ballChunk.isVisible=false;
-
-
-        for (let x = 0; x < repetitionCount; x++) {
-          for (let z = 0; z < repetitionCount; z++) {
-            var instance;
-            if((z+x) % 2 > 0){
-              instance = baseChunk.createInstance(`chunkInstance_${x}_${z}`);
-            }
-            else{
-              instance = baseDarkChunk.createInstance(`chunkInstance_${x}_${z}`);
-            }
-
-            // Calculate the world position for this chunk
-            // The * (size/2) offset centers each chunk
-            instance.position.x = startPosx + size * x + (size / 2);
-            instance.position.z = startPosz + size * z + (size / 2);
-            instance.metadata={col:9-x, row:9-z, posx:instance.position.x, posz: instance.position.z};
-          }
-        }
         //const left = BABYLON.MeshBuilder.CreatePlane("left", {width:10,height:5}, scene); 
 
-        
-
-        const glassMaterial = new BABYLON.PBRMaterial("glassMaterial", scene);
-
-        // 2. Disable Metallic and Roughness for a clear, smooth glass surface
-        glassMaterial.metallic = 0;
-        glassMaterial.roughness = 0.9;
-        glassMaterial.friction = 0.9;
-        // 3. Set up Transparency (Alpha Blending)
-        glassMaterial.albedoColor = new BABYLON.Color3(1.0, 1.0, 1.0); // Clear white color
-        glassMaterial.alpha = 0.4; // Adjust for desired opacity
-
-        var curve = makeCurve(40,400);
-            
         const radiusChange = (index, distance) => {
           if(distance==0){
             return 0;
@@ -511,31 +165,6 @@ body, html {
           }
         };
 
-        const tubeX = startPosx + 11.5*size;
-        const tubeZ = startPosz + 5.5*size;
-        const tube = BABYLON.MeshBuilder.CreateTube("ballpark", {path: curve, radius: 0.25, tessellation: 5, sideOrientation: BABYLON.Mesh.DOUBLESIDE, updatable:true, cap:BABYLON.Mesh.CAP_START}, scene);
-        //const tube = BABYLON.MeshBuilder.CreateTube("ballpark", {path: curve, radius: 0.2, sideOrientation: BABYLON.Mesh.DOUBLESIDE, updatable:true, cap:BABYLON.Mesh.CAP_START}, scene);
-        const cyl = BABYLON.MeshBuilder.CreateCylinder("ballpark", {height:6*size, tesselation: 5, diameterTop: 6*size, diameterBottom:2.4*size, cap:BABYLON.Mesh.NO_CAP}, scene);
-        tube.material=glassMaterial;
-        tube.position.y=baseY + size/10;
-        tube.position.x=tubeX;
-        tube.position.z=tubeZ;
-        tube.rotation.z = Math.PI / 2;
-        cyl.position.y = baseY + 15*size;
-        cyl.position.x = tubeX;
-        cyl.position.z = tubeZ;
-        cyl.material=glassMaterial.clone("trichter");
-        cyl.material.alpha=0.01;
-        //tube.scaling.x=2;
-
-        const cylAggregate = new BABYLON.PhysicsAggregate(cyl, BABYLON.PhysicsShapeType.MESH, { mass: 0}, scene);
-        const groundAggregate = new BABYLON.PhysicsAggregate(tube, BABYLON.PhysicsShapeType.MESH, { mass: 0}, scene);
-          groundAggregate.material.friction=1;
-          groundAggregate.material.restitution=0.1;
-        groundAggregate.material.angularDamping= 0.9;
-        groundAggregate.body.setLinearDamping(0.9);
-        groundAggregate.body.setAngularDamping(0.9);
-
         scene.onPointerObservable.add((pointerInfo) => {
           // 1. Check if the event is a pointer down (a click/tap)
           if (pointerInfo.type === BABYLON.PointerEventTypes.POINTERDOWN) {
@@ -544,31 +173,19 @@ body, html {
 
             // 2. Check if the click hit *anything*
               if (pickResult.hit) {
-                if(pickResult.pickedMesh.metadata){
-                  const pos = pickResult.pickedMesh.metadata;
-                  for (const ball of ballsVisible){
-                    ball.dispose();
-                  }
-                  ballsVisible = [];
-
-                  for(var x=0; x<=pos.col; x++){
-                    for (var z=0; z<=pos.row; z++){
-                      const instance = ballChunk.createInstance(`ballInstance${x}_${z}`);
-                      instance.position.y = z*size*1.4 + 0.5+baseY + x*2.4*size ;
-                      instance.position.x = tubeX+size/6 + (z%4) * size/4 - size/2;
-                      instance.position.z = tubeZ+size/6 + (x%4) * size/4 - size*0.7;
-                      instance.isVisible=true;
-                      ballsVisible.push(instance);
-                      const sphereAggregate = new BABYLON.PhysicsAggregate(instance, BABYLON.PhysicsShapeType.SPHERE, { mass:0.1, restitution: 0.05, linearDamping:0.99, angularDamping:0.99, friction:0.99 }, scene);
-                      //sphereAggregate.material.friction=0.99;
-                      sphereAggregate.material.restitution=0.01;
-                      sphereAggregate.material.angularDamping= 0.99;
-                      sphereAggregate.body.setLinearDamping(0.99);
-                      sphereAggregate.body.setAngularDamping(0.99);
-                      sphereAggregate.body.setLinearVelocity(new BABYLON.Vector3(0, -6, 0));
-                  }
+                if(state.state == StateTypes.basis && pickResult.pickedMesh.name == 'dividButton'){
+                  var prod = ballManager.initDivision(state);
+                  setStatus(state.state);
+                  return;
                 }
-              }
+                if(state.state == StateTypes.basis && pickResult.pickedMesh.name == 'multButton'){
+                  prod.initMultiplication(state);
+                  return;
+                }
+                if(state.state == StateTypes.division1 && pickResult.pickedMesh.metadata){
+                  const pos = pickResult.pickedMesh.metadata;
+                  console.log("check ", pos);
+                }
               }
           }
         });
