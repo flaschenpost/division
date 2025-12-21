@@ -93,6 +93,8 @@ function setWalls(scene, boxwid, baseY, size, subdivisions, repetitionCount, sta
 
   const brocadeMaterial = new BABYLON.PBRMaterial("brocadeMat", scene);
   brocadeMaterial.albedoTexture = brocadeTexture;
+  //brocadeMaterial.diffuseColor=redColor;
+  //brocadeMaterial.emissiveColor=goldColor;
 
 
   // Set metallic/roughness to average values. The light reflections from the environment 
@@ -104,11 +106,12 @@ function setWalls(scene, boxwid, baseY, size, subdivisions, repetitionCount, sta
 
   const brocadeDarkMaterial = new BABYLON.PBRMaterial("brocadeDarkMat", scene);
   //brocadeDarkMaterial.albedoTexture = brocadeTexture;
-
-
+ 
   // Set metallic/roughness to average values. The light reflections from the environment 
   // and the directional light should now clearly show the metallic sheen.
   brocadeDarkMaterial.albedoColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
+  //brocadeDarkMaterial.diffuseColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
+  //brocadeDarkMaterial.emissiveColor=new BABYLON.Color3.FromHexString("#9F203D"); // red
   brocadeDarkMaterial.metallic = 0.1;
   brocadeDarkMaterial.roughness = 0.2;
   brocadeDarkMaterial.useRoughnessFromMetallicTextureGreen = false;

@@ -154,6 +154,15 @@ body, html {
 
         setWalls(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz);
 
+        /*
+        // 1. Create and enable the GlowLayer on your scene
+        const glowLayer = new BABYLON.GlowLayer("myGlowLayer", scene, { 
+          // Optional: Adjust quality/performance
+          mainTextureSamples: 2, // 1 for fast, 4 for high quality
+          // Optional: Adjust the strength of the glow
+          intensity: 0.8 
+        });
+        */
         //const left = BABYLON.MeshBuilder.CreatePlane("left", {width:10,height:5}, scene); 
 
         const radiusChange = (index, distance) => {
@@ -165,6 +174,16 @@ body, html {
           }
         };
 
+        /*
+        glowLayer.customEmissiveColorSelector = function (mesh, subMesh, material, result) {
+          if (mesh.name.startsWith("chunkInstance_6")) {
+            //console.log("glow ", mesh.name);
+            result.set(1, 0, 1, 1);
+          } else {
+            result.set(0, 0, 0, 0);
+          }
+        };
+        */
         scene.onPointerObservable.add((pointerInfo) => {
           // 1. Check if the event is a pointer down (a click/tap)
           if (pointerInfo.type === BABYLON.PointerEventTypes.POINTERDOWN) {
@@ -175,6 +194,7 @@ body, html {
               if (pickResult.hit) {
                 if(state.state == StateTypes.basis && pickResult.pickedMesh.name == 'dividButton'){
                   var prod = ballManager.initDivision(state);
+                  //glowLayer.addIncludedOnlyMesh(pickResult.pickedMesh); 
                   setStatus(state.state);
                   return;
                 }
@@ -184,7 +204,9 @@ body, html {
                 }
                 if(state.state == StateTypes.division1 && pickResult.pickedMesh.metadata){
                   const pos = pickResult.pickedMesh.metadata;
-                  console.log("check ", pos);
+                  //glowLayer.addIncludedOnlyMesh(pickResult.pickedMesh); 
+                  state.state = StateTypes.basis;
+                  console.log("check ", pickResult.pickedMesh);
                 }
               }
           }
