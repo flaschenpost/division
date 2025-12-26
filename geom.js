@@ -67,131 +67,147 @@ function makeCurve(range, nbSteps){
   return path;
 };
 
+class GeomManager{
+  constructor(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz){
+    this.scene=scene;
+    this.positions=[];
+    this.boxwid=boxwid;
+    this.baseY=baseY;
+    this.size=size;
+    this.subdivisions = subdivisions;
+    this.repetitionCount=repetitionCount;
+    this.startPosx=startPosx;
+    this.startPosz=startPosz;
+  }
+
+  setWalls(){
+    const sandTexture = new BABYLON.Texture("Texturelabs_Paper_302S_klein.jpg", this.scene);
+    // 2. Create Brocade Texture
+    //const brocadeTexture = new BrocadeTexture("brocadeTex", 512, this.scene);
+    const brocadeTexture = new BABYLON.GrassProceduralTexture("texture", 28, this.scene);
+    const redColor = new BABYLON.Color3.FromHexString("#7F001D"); // Deep Red/Crimson
+    const goldColor = new BABYLON.Color3.FromHexString("#D4AF37"); // Gold
+    brocadeTexture.grassColors=[redColor, goldColor, new BABYLON.Color3.FromHexString("#5F201D")];
+    brocadeTexture.groundColor=new BABYLON.Color3.FromHexString("#00FF1D");
+    //brocadeTexture.refreshRate = BABYLON.Texture.REFRESHRATE_RENDER; // Update every frame
 
 
-function setWalls(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz){
-  const sandTexture = new BABYLON.Texture("Texturelabs_Paper_302S_klein.jpg", scene);
-  // 2. Create Brocade Texture
-  //const brocadeTexture = new BrocadeTexture("brocadeTex", 512, scene);
-  const brocadeTexture = new BABYLON.GrassProceduralTexture("texture", 28, scene);
-  redColor = new BABYLON.Color3.FromHexString("#7F001D"); // Deep Red/Crimson
-  goldColor = new BABYLON.Color3.FromHexString("#D4AF37"); // Gold
-  brocadeTexture.grassColors=[redColor, goldColor, new BABYLON.Color3.FromHexString("#5F201D")];
-  brocadeTexture.groundColor=new BABYLON.Color3.FromHexString("#00FF1D");
-  //brocadeTexture.refreshRate = BABYLON.Texture.REFRESHRATE_RENDER; // Update every frame
+
+    // 3. Create PBR Material
+    const sandMaterial = new BABYLON.PBRMaterial("sandMat", this.scene);
+    sandMaterial.albedoTexture = sandTexture;
+
+    //sandMaterial.metallic = 0.5;
+    sandMaterial.roughness = 0.5;
+    //sandMaterial.useRoughnessFromMetallicTextureGreen = true;
+    //sandMaterial.useMetallicFromMetallicTextureBlue = true;
+
+    const brocadeMaterial = new BABYLON.PBRMaterial("brocadeMat", this.scene);
+    brocadeMaterial.albedoTexture = brocadeTexture;
+    //brocadeMaterial.diffuseColor=redColor;
+    //brocadeMaterial.emissiveColor=goldColor;
 
 
+    // Set metallic/roughness to average values. The light reflections from the environment 
+    // and the directional light should now clearly show the metallic sheen.
+    brocadeMaterial.metallic = 0.5;
+    brocadeMaterial.roughness = 0.7;
+    brocadeMaterial.useRoughnessFromMetallicTextureGreen = true;
+    brocadeMaterial.useMetallicFromMetallicTextureRed = true;
 
-  // 3. Create PBR Material
-  const sandMaterial = new BABYLON.PBRMaterial("sandMat", scene);
-  sandMaterial.albedoTexture = sandTexture;
+    const brocadeDarkMaterial = new BABYLON.PBRMaterial("brocadeDarkMat", this.scene);
+    //brocadeDarkMaterial.albedoTexture = brocadeTexture;
 
-  //sandMaterial.metallic = 0.5;
-  sandMaterial.roughness = 0.5;
-  //sandMaterial.useRoughnessFromMetallicTextureGreen = true;
-  //sandMaterial.useMetallicFromMetallicTextureBlue = true;
+    // Set metallic/roughness to average values. The light reflections from the environment 
+    // and the directional light should now clearly show the metallic sheen.
+    brocadeDarkMaterial.albedoColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
+    //brocadeDarkMaterial.diffuseColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
+    //brocadeDarkMaterial.emissiveColor=new BABYLON.Color3.FromHexString("#9F203D"); // red
+    brocadeDarkMaterial.metallic = 0.1;
+    brocadeDarkMaterial.roughness = 0.2;
+    brocadeDarkMaterial.useRoughnessFromMetallicTextureGreen = false;
+    brocadeDarkMaterial.useMetallicFromMetallicTextureRed = false;
 
-  const brocadeMaterial = new BABYLON.PBRMaterial("brocadeMat", scene);
-  brocadeMaterial.albedoTexture = brocadeTexture;
-  //brocadeMaterial.diffuseColor=redColor;
-  //brocadeMaterial.emissiveColor=goldColor;
+    //const center = BABYLON.MeshBuilder.CreateBox("center", {size:0.1}, this.scene); 
+    const back = BABYLON.MeshBuilder.CreateBox("back", {width:this.boxwid, height:2, depth:0.01}, this.scene); 
+    back.material=sandMaterial;
+    back.position.z = -this.boxwid/2;
+    back.position.y = 1+this.baseY;
+    const leftwall = BABYLON.MeshBuilder.CreateBox("leftwall", {width:this.boxwid, height:2, depth:0.01}, this.scene); 
+    leftwall.material=sandMaterial;
+    leftwall.position.x = this.boxwid/2;
+    leftwall.position.y = 1+this.baseY;
+    leftwall.rotation.y=-Math.PI/2;
+    const rightwall = BABYLON.MeshBuilder.CreateBox("rightwall", {width:this.boxwid, height:2, depth:0.01}, this.scene); 
+    rightwall.material=sandMaterial;
+    rightwall.position.x = -this.boxwid/2;
+    rightwall.position.y = 1+this.baseY;
+    rightwall.rotation.y=Math.PI/2;
+    const bottomwall = BABYLON.MeshBuilder.CreateBox("bottomwall", {width:this.boxwid, height:this.boxwid, depth:0.01}, this.scene); 
+    bottomwall.material=sandMaterial;
+    //bottomwall.position.x = -boxwid/2;
+    bottomwall.position.y = -0.01+this.baseY;
+    bottomwall.rotation.x=Math.PI/2;
+    bottomwall.isPickable=false;
+    const frontwall = BABYLON.MeshBuilder.CreateBox("frontwall", {width:this.boxwid, height:0.1, depth:0.01}, this.scene); 
+    frontwall.material=sandMaterial;
+    frontwall.position.y = 0.05+this.baseY;
+    frontwall.position.z = this.boxwid/2;
 
+    const baseChunk = BABYLON.MeshBuilder.CreateGround("sinkingGround", {
+      width: this.size,
+      height: this.size,
+      subdivisions: this.subdivisions,
+      updatable: true // Crucial for modifying vertices later
+    }, this.scene);
+    baseChunk.material = brocadeMaterial;
+    createSinks(baseChunk, this.size);
+    //baseChunk.isVisible=false;
 
-  // Set metallic/roughness to average values. The light reflections from the environment 
-  // and the directional light should now clearly show the metallic sheen.
-  brocadeMaterial.metallic = 0.5;
-  brocadeMaterial.roughness = 0.7;
-  brocadeMaterial.useRoughnessFromMetallicTextureGreen = true;
-  brocadeMaterial.useMetallicFromMetallicTextureRed = true;
+    // Create thin instance buffer for 100 instances (10x10 grid)
+    const instanceCount = this.repetitionCount*this.repetitionCount;
+    const matricesData = new Float32Array(16 * instanceCount);
+    const colorData = new Float32Array(4 * instanceCount); // RGBA per instance
+    var m = BABYLON.Matrix.Identity(); 
+    var index=0;
+    this.positions=[];
 
-  const brocadeDarkMaterial = new BABYLON.PBRMaterial("brocadeDarkMat", scene);
-  //brocadeDarkMaterial.albedoTexture = brocadeTexture;
- 
-  // Set metallic/roughness to average values. The light reflections from the environment 
-  // and the directional light should now clearly show the metallic sheen.
-  brocadeDarkMaterial.albedoColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
-  //brocadeDarkMaterial.diffuseColor=new BABYLON.Color3.FromHexString("#7F001D"); // red
-  //brocadeDarkMaterial.emissiveColor=new BABYLON.Color3.FromHexString("#9F203D"); // red
-  brocadeDarkMaterial.metallic = 0.1;
-  brocadeDarkMaterial.roughness = 0.2;
-  brocadeDarkMaterial.useRoughnessFromMetallicTextureGreen = false;
-  brocadeDarkMaterial.useMetallicFromMetallicTextureRed = false;
+    var posy = 0.1+this.baseY;
+    for (let x = 0; x < this.repetitionCount; x++) {
+      this.positions[x] = [];
+      var posx = this.startPosx + this.size*(x+0.5);
+      for (let z = 0; z < this.repetitionCount; z++) {
+        var posz = this.startPosz + this.size * z + (this.size / 2);
+        m.m[12] = posx;
+        m.m[13] = posy;
+        m.m[14] = posz;
+        this.positions[x].push([posx, posy, posz]);
+        m.copyToArray(matricesData, index*16);
+        const f = 1 - 0.4*((x+z)%2);
+        colorData[index*4 + 0] = f;
+        colorData[index*4 + 1] = f;
+        colorData[index*4 + 2] = f;
+        colorData[index*4 + 3] = 1;
+        index++;
+      }
+    }
+    baseChunk.thinInstanceSetBuffer("matrix", matricesData, 16);
+    baseChunk.thinInstanceSetBuffer("color", colorData, 4);
+    baseChunk.isPickable = true; // Ensure the mesh can be picked
+    baseChunk.thinInstanceEnablePicking = true;
+    console.log("positions: ", this.positions);
+    return baseChunk;
 
-  //const center = BABYLON.MeshBuilder.CreateBox("center", {size:0.1}, scene); 
-  const back = BABYLON.MeshBuilder.CreateBox("back", {width:boxwid, height:2, depth:0.01}, scene); 
-  back.material=sandMaterial;
-  back.position.z = -boxwid/2;
-  back.position.y = 1+baseY;
-  const leftwall = BABYLON.MeshBuilder.CreateBox("leftwall", {width:boxwid, height:2, depth:0.01}, scene); 
-  leftwall.material=sandMaterial;
-  leftwall.position.x = boxwid/2;
-  leftwall.position.y = 1+baseY;
-  leftwall.rotation.y=-Math.PI/2;
-  const rightwall = BABYLON.MeshBuilder.CreateBox("rightwall", {width:boxwid, height:2, depth:0.01}, scene); 
-  rightwall.material=sandMaterial;
-  rightwall.position.x = -boxwid/2;
-  rightwall.position.y = 1+baseY;
-  rightwall.rotation.y=Math.PI/2;
-  const bottomwall = BABYLON.MeshBuilder.CreateBox("bottomwall", {width:boxwid, height:boxwid, depth:0.01}, scene); 
-  bottomwall.material=sandMaterial;
-  //bottomwall.position.x = -boxwid/2;
-  bottomwall.position.y = -0.01+baseY;
-  bottomwall.rotation.x=Math.PI/2;
-  const frontwall = BABYLON.MeshBuilder.CreateBox("frontwall", {width:boxwid, height:0.1, depth:0.01}, scene); 
-  frontwall.material=sandMaterial;
-  frontwall.position.y = 0.05+baseY;
-  frontwall.position.z = boxwid/2;
-
-  const baseChunk = BABYLON.MeshBuilder.CreateGround("sinkingGround", {
-    width: size,
-    height: size,
-    subdivisions: subdivisions,
-    updatable: true // Crucial for modifying vertices later
-  }, scene);
-  baseChunk.material = brocadeMaterial;
-  baseChunk.position.y=0.04+baseY;
-  createSinks(baseChunk, size);
-  baseChunk.isVisible=false;
-  baseChunk.isPickable = true; // Ensure the mesh can be picked
-
-  const baseDarkChunk = BABYLON.MeshBuilder.CreateGround("sinkingDarkGround", {
-    width: size,
-    height: size,
-    subdivisions: subdivisions,
-    updatable: true // Crucial for modifying vertices later
-  }, scene);
-  baseDarkChunk.material = brocadeDarkMaterial;
-  baseDarkChunk.position.y=0.04+baseY;
-  createSinks(baseDarkChunk, size);
-  baseDarkChunk.isVisible=false;
-  baseDarkChunk.isPickable = true; // Ensure the mesh can be picked
-
-
+    /*
   const flatChunk = BABYLON.MeshBuilder.CreateGround("flatGround", {
-    width: size,
-    height: size,
-    subdivisions: 2,
-    updatable: false // Crucial for modifying vertices later
-  }, scene);
+    width: this.size,
+    height: this.size,
+    subdivisions: 2
+  }, this.scene);
   flatChunk.rotation.y = Math.PI / 2;
   flatChunk.material = brocadeMaterial;
   flatChunk.isVisible=false;
-  flatChunk.position.y=0.1+baseY;
-  for (let x = 0; x < repetitionCount; x++) {
-    for (let z = 0; z < repetitionCount; z++) {
-      var instance;
-      if((z+x) % 2 > 0){
-        instance = baseChunk.createInstance(`chunkInstance_${x}_${z}`);
-      }
-      else{
-        instance = baseDarkChunk.createInstance(`chunkInstance_${x}_${z}`);
-      }
-
-      // Calculate the world position for this chunk
-      // The * (size/2) offset centers each chunk
-      instance.position.x = startPosx + size * x + (size / 2);
-      instance.position.z = startPosz + size * z + (size / 2);
-      instance.metadata={col:9-x, row:9-z, posx:instance.position.x, posz: instance.position.z};
-    }
+  flatChunk.position.y=0.1+this.baseY;
+  */
   }
 }

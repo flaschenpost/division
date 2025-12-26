@@ -1,14 +1,12 @@
 class BallManager{
-  constructor(scene, size, baseY, startPosx, startPosz){
+  constructor(scene, geom){
     this.scene=scene;
-    this.size=size;
+    this.geom=geom;
     this.ballsVisible=[];
-    this.ballChunk = BABYLON.MeshBuilder.CreateSphere("ballBase", { diameter: 0.6*size }, scene);
-    this.baseY=baseY;
-    this.startPosx=startPosx;
-    this.startPosz=startPosz;
-    this.tubeX = this.startPosx + 11.5*this.size;
-    this.tubeZ = this.startPosz + 5.5*this.size;
+    this.ballChunk = BABYLON.MeshBuilder.CreateSphere("ballBase", { diameter: 0.6*geom.size }, scene);
+    this.tubeX = geom.startPosx + 11.5*geom.size;
+    this.tubeZ = geom.startPosz + 5.5*geom.size;
+    this.prod = 0;
     // Create a PBR Material
     const steelMaterial = new BABYLON.PBRMaterial("steelMat", scene);
 
@@ -26,19 +24,55 @@ class BallManager{
   }
 
   initDivision(state){
-    var prod = state.randomXY();
-    this.setNumber(prod);
+    this.prod = state.randomXY();
+    this.setNumber(this.prod);
     state.state=StateTypes.division1;
     console.log(state);
-    this.createBalls(prod);
-    return prod;
+    this.createBalls(this.prod);
+    return this.prod;
   }
 
   initMultiplication(scene, state){
     var prod = state.randomXY();
   }
 
-  setBalls(scene, anz, ballChunk){
+
+  ballMove(scene, i, j){
+    const moveObject = (mesh, targetPosition) => {
+      // 1. Create the Animation object
+      const anim = new BABYLON.Animation(
+        "moveAnim", 
+        "position", 
+        60, // Frames per second
+        BABYLON.Animation.ANIMATIONTYPE_VECTOR3, 
+        BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
+      );
+
+      // 2. Define Keyframes
+      const keys = [
+        { frame: 0, value: mesh.position.clone() },
+        { frame: 60, value: targetPosition }
+      ];
+      anim.setKeys(keys);
+
+      // 3. Add an Easing Function (The "Smooth" part)
+      const easingFunction = new BABYLON.ExponentialEase();
+      easingFunction.setEasingMode(BABYLON.EasingFunction.EASINGMODE_EASEINOUT);
+      anim.setEasingFunction(easingFunction);
+
+      // 4. Link and Play
+      mesh.animations.push(anim);
+      scene.beginAnimation(mesh, 0, 60, false);
+    };
+    for (var cnt=0; cnt<this.prod; cnt++){
+      var ball = this.ballsVisible[cnt];
+      const posi = Math.max(0, 9-cnt%i);
+      const posj = Math.max(0, 9-Math.floor(cnt/i));
+      console.log("posi:", posi, " posj: ", posj);
+      var pos = this.geom.positions[posi][posj];
+      console.log(pos);
+      moveObject(ball, new BABYLON.Vector3(pos[0], pos[1], pos[2]));
+    }
   }
 
   setNumber(numberToDisplay) {
@@ -89,9 +123,9 @@ class BallManager{
     const digitMesh2 = BABYLON.MeshBuilder.CreatePlane("digit2", { width: digitWidth, height: digitHeight }, this.scene);
     const digitMesh3 = BABYLON.MeshBuilder.CreatePlane("digit3", { width: digitWidth, height: digitHeight }, this.scene);
 
-    console.log("baseY=",this.baseY," digitWidth=", digitWidth);
+    console.log("baseY=",this.geom.baseY," digitWidth=", digitWidth);
     const digitBaseX = 0.65 + 2*digitWidth;
-    const digitBaseY = 0.5+this.baseY;
+    const digitBaseY = 0.5+this.geom.baseY;
     const digitBaseZ = 0.28;
     const distFactor=1.05;
     // Position them on a wall (e.g., in the XZ plane facing +Y)
@@ -125,7 +159,7 @@ class BallManager{
 
     // Position it in your scene (adjust as needed)
     // For example, let's place it a bit in front of your digits, maybe on the floor or slightly raised.
-    dividButton.position.set(digitBaseX - digitWidth/2, this.baseY+0.2, digitBaseZ); 
+    dividButton.position.set(digitBaseX - digitWidth/2, this.geom.baseY+0.2, digitBaseZ); 
 
     // Apply the red material
     dividButton.material = redMat;
@@ -136,7 +170,7 @@ class BallManager{
 
     // Position it in your scene (adjust as needed)
     // For example, let's place it a bit in front of your digits, maybe on the floor or slightly raised.
-    multButton.position.set(digitBaseX + digitWidth/2, this.baseY+0.2, digitBaseZ); 
+    multButton.position.set(digitBaseX + digitWidth/2, this.geom.baseY+0.2, digitBaseZ); 
 
     // Apply the red material
     multButton.material = greenMat;
@@ -148,11 +182,11 @@ class BallManager{
     }
     this.ballsVisible = [];
 
-    for(var x=0; x<=count; x++){
+    for(var x=0; x<count; x++){
       const instance = this.ballChunk.createInstance(`ballInstance${x}`);
-      instance.position.y = x*this.size*0.9 + 0.5+this.baseY ;
-      instance.position.x = this.tubeX+this.size/6 + (x%4) * this.size/4 - this.size/2;
-      instance.position.z = this.tubeZ+this.size/4 + (x%3) * this.size/4 - this.size*0.7;
+      instance.position.y = x*this.geom.size*0.8 + 0.5+this.geom.baseY ;
+      instance.position.x = this.tubeX+this.geom.size/6 + (x%4) * this.geom.size/4 - this.geom.size/2;
+      instance.position.z = this.tubeZ+this.geom.size/4 + (x%3) * this.geom.size/4 - this.geom.size*0.7;
       instance.isVisible=true;
       this.ballsVisible.push(instance);
       const sphereAggregate = new BABYLON.PhysicsAggregate(instance, BABYLON.PhysicsShapeType.SPHERE, { mass:0.1, restitution: 0.05, linearDamping:0.99, angularDamping:0.99, friction:0.99 }, this.scene);
@@ -161,7 +195,8 @@ class BallManager{
       sphereAggregate.material.angularDamping= 0.99;
       sphereAggregate.body.setLinearDamping(0.99);
       sphereAggregate.body.setAngularDamping(0.99);
-      sphereAggregate.body.setLinearVelocity(new BABYLON.Vector3(0, -6, 0));
+      sphereAggregate.body.setLinearVelocity(new BABYLON.Vector3(0, -5, 0));
+      setTimeout(checkFalling, 100, sphereAggregate);
     }
   }
 
@@ -180,13 +215,13 @@ class BallManager{
             
     const tube = BABYLON.MeshBuilder.CreateTube("ballpark", {path: curve, radius: 0.25, tessellation: 5, sideOrientation: BABYLON.Mesh.DOUBLESIDE, updatable:true, cap:BABYLON.Mesh.CAP_START}, this.scene);
     //const tube = BABYLON.MeshBuilder.CreateTube("ballpark", {path: curve, radius: 0.2, sideOrientation: BABYLON.Mesh.DOUBLESIDE, updatable:true, cap:BABYLON.Mesh.CAP_START}, this.scene);
-    const cyl = BABYLON.MeshBuilder.CreateCylinder("ballpark", {height:6*this.size, tesselation: 5, diameterTop: 6*this.size, diameterBottom:2.4*this.size, cap:BABYLON.Mesh.NO_CAP}, this.scene);
+    const cyl = BABYLON.MeshBuilder.CreateCylinder("ballpark", {height:6*this.geom.size, tesselation: 5, diameterTop: 6*this.geom.size, diameterBottom:2.4*this.geom.size, cap:BABYLON.Mesh.NO_CAP}, this.scene);
     tube.material=glassMaterial;
-    tube.position.y=this.baseY + this.size/10;
+    tube.position.y=this.geom.baseY + this.geom.size/10;
     tube.position.x=this.tubeX;
     tube.position.z=this.tubeZ;
     tube.rotation.z = Math.PI / 2;
-    cyl.position.y = this.baseY + 15*this.size;
+    cyl.position.y = this.geom.baseY + 15*this.geom.size;
     cyl.position.x = this.tubeX;
     cyl.position.z = this.tubeZ;
     cyl.material=glassMaterial.clone("trichter");
@@ -201,5 +236,13 @@ class BallManager{
     groundAggregate.body.setLinearDamping(0.9);
     groundAggregate.body.setAngularDamping(0.9);
   }
-
 }
+
+function checkFalling(agg){
+  if(agg && agg.body && agg.body.getLinearVelocity().y < -0.05){
+    setTimeout(checkFalling, 100, agg);
+    return;
+  }
+  agg.dispose()
+}
+

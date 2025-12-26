@@ -93,9 +93,7 @@ body, html {
         randomXY(){
           this.x = 1+Math.floor(Math.random() * this.bereich);
           this.y = 1+Math.floor(Math.random() * this.bereich);
-          console.log(this);
           let prod=this.x * this.y;
-          console.log(prod);
           return prod;
         }
       }
@@ -107,13 +105,14 @@ body, html {
       async function createScene(){
         havokInstance = await HavokPhysics();
         globalThis.HK = havokInstance;
-        const hk = new BABYLON.HavokPlugin(true, havokInstance);
+        const hk = new BABYLON.HavokPlugin(false, havokInstance);
         //hk.setLinearDamping(0.9);
 
         const scene = new BABYLON.Scene(engine);
         scene.clearColor = new BABYLON.Color3.FromHexString("#1a1a2e");
         // enable physics in the scene with a gravity
         scene.enablePhysics(new BABYLON.Vector3(0, -2.7, 0), hk);
+        scene.getPhysicsEngine().setTimeStep(1/15);
 
         const baseY=-0.2;
         const size=0.15;
@@ -125,13 +124,10 @@ body, html {
         const startPosx = -totalSize / 2;
         const startPosz = -totalSize / 2;
 
-        ballManager = new BallManager(scene, size, baseY, startPosx, startPosz)
-        ballManager.setNumber(0);
-        const boxwid = 3;
 
         // 1. Camera and Lighting
         //const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 1.8, Math.PI / 3, 3.4, BABYLON.Vector3(0,0,0), scene);
-        const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 2, Math.PI / 3, 2.8, BABYLON.Vector3(0.2,0.3,0.1), scene);
+        const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 2, Math.PI / 3, 2.1, BABYLON.Vector3(0.2,0.2,0.1), scene);
         camera.attachControl(canvas, true);
         camera.wheelPrecision = 50;
 
@@ -152,17 +148,13 @@ body, html {
         const dirLight2 = new BABYLON.DirectionalLight("dirLight2", new BABYLON.Vector3(0, 1, 0), scene);
         dirLight2.intensity = 1; // Increased for strong contrast
 
-        setWalls(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz);
+        const boxwid = 3;
+        var geomManager=new GeomManager(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz);
+        const baseChunk = geomManager.setWalls();
 
-        /*
-        // 1. Create and enable the GlowLayer on your scene
-        const glowLayer = new BABYLON.GlowLayer("myGlowLayer", scene, { 
-          // Optional: Adjust quality/performance
-          mainTextureSamples: 2, // 1 for fast, 4 for high quality
-          // Optional: Adjust the strength of the glow
-          intensity: 0.8 
-        });
-        */
+        ballManager = new BallManager(scene, geomManager);
+        ballManager.setNumber(0);
+        
         //const left = BABYLON.MeshBuilder.CreatePlane("left", {width:10,height:5}, scene); 
 
         const radiusChange = (index, distance) => {
@@ -174,22 +166,12 @@ body, html {
           }
         };
 
-        /*
-        glowLayer.customEmissiveColorSelector = function (mesh, subMesh, material, result) {
-          if (mesh.name.startsWith("chunkInstance_6")) {
-            //console.log("glow ", mesh.name);
-            result.set(1, 0, 1, 1);
-          } else {
-            result.set(0, 0, 0, 0);
-          }
-        };
-        */
+        var lastPointer = (0,0);
+        var lastPos=-1;
         scene.onPointerObservable.add((pointerInfo) => {
           // 1. Check if the event is a pointer down (a click/tap)
           if (pointerInfo.type === BABYLON.PointerEventTypes.POINTERDOWN) {
-
             const pickResult = pointerInfo.pickInfo;
-
             // 2. Check if the click hit *anything*
               if (pickResult.hit) {
                 if(state.state == StateTypes.basis && pickResult.pickedMesh.name == 'dividButton'){
@@ -202,13 +184,45 @@ body, html {
                   prod.initMultiplication(state);
                   return;
                 }
-                if(state.state == StateTypes.division1 && pickResult.pickedMesh.metadata){
-                  const pos = pickResult.pickedMesh.metadata;
-                  //glowLayer.addIncludedOnlyMesh(pickResult.pickedMesh); 
-                  state.state = StateTypes.basis;
-                  console.log("check ", pickResult.pickedMesh);
+                if(state.state == StateTypes.division1 && pickResult.pickedMesh.name == 'sinkingGround'){
+                  const pickResult = scene.pick(scene.pointerX, scene.pointerY);
+                  const pos = pickResult.thinInstanceIndex;
+                  const i = 10-Math.floor(pos/10);
+                  const j = 10-pos%10;
+                  console.log(" pos",pos," i ", i, " j" , j);
+                  ballManager.ballMove(scene, i,j);
                 }
               }
+          }
+          if(state.state == StateTypes.division1 && pointerInfo.type === BABYLON.PointerEventTypes.POINTERMOVE) {
+            if(Math.abs(scene.pointerX - lastPointer[0]) + Math.abs(scene.pointerY - lastPointer[1]) < 50){
+              return;
+            }
+            const pickResult = scene.pick(scene.pointerX, scene.pointerY);
+            const pos=pickResult.thinInstanceIndex;
+            if(pos != lastPos){
+              lastPos=pos;
+              const i = Math.floor(pos/10);
+              const j = pos%10;
+              const instanceCount = repetitionCount*repetitionCount;
+              var index=0;
+              const colorData = new Float32Array(4 * instanceCount); // RGBA per instance
+              for (let x = 0; x < repetitionCount; x++) {
+                for (let z = 0; z < repetitionCount; z++) {
+                  const f = 1 - 0.4*((x+z)%2);
+                  const add = (x < i || z < j) ? -0.5 : +0.3;
+                  colorData[index*4 + 0] = f+add;
+                  colorData[index*4 + 1] = f+add;
+                  colorData[index*4 + 2] = f+add;
+                  colorData[index*4 + 3] = 1;
+                  index++;
+                }
+              }
+              baseChunk.thinInstanceSetBuffer("color", colorData, 4);
+              //scene.physicsEnabled=false;
+            }
+            lastPointer[0] = scene.pointerX;
+            lastPointer[1] = scene.pointerY;
           }
         });
         return scene;
