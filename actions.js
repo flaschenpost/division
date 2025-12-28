@@ -1,23 +1,37 @@
 class BallManager{
   constructor(scene, geom){
     this.scene=scene;
+    this.laughingTexture = new BABYLON.Texture("pics/Gesichter_a.png", this.scene, false, false);
     this.geom=geom;
     this.ballsVisible=[];
+    const ballMaterial = new BABYLON.StandardMaterial("steelMat", scene);
+    ballMaterial.diffuseTexture=this.laughingTexture;
+
+    // Set properties for a metallic look
+    ballMaterial.metallic = 0; // 1.0 is fully metallic
+    ballMaterial.roughness = 0.9; // A low value (0.0 to 0.3) for polished, shiny steel
+    ballMaterial.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+    ballMaterial.diffuseTexture=this.laughingTexture;
+    const erfolgBall = BABYLON.MeshBuilder.CreateSphere("myTestSphere", { diameter: 3*geom.size }, scene);
+    erfolgBall.material=ballMaterial;
+    erfolgBall.rotation.y=Math.PI*1.1;
+    erfolgBall.rotation.z=0;//Math.PI/10;
+    erfolgBall.rotation.x=-Math.PI/24;
+    erfolgBall.position.y=geom.baseY+3*geom.size;
+    erfolgBall.isVisible=false;
+    erfolgBall.isPickable=false;
+    this.erfolgBall=erfolgBall;
+    //console.log(" laughingTexture = ", this.laughingTexture);
     this.ballChunk = BABYLON.MeshBuilder.CreateSphere("ballBase", { diameter: 0.6*geom.size }, scene);
     this.tubeX = geom.startPosx + 11.5*geom.size;
     this.tubeZ = geom.startPosz + 5.5*geom.size;
     this.prod = 0;
     // Create a PBR Material
-    const steelMaterial = new BABYLON.PBRMaterial("steelMat", scene);
-
-    // Set properties for a metallic look
-    steelMaterial.metallic = 1.0; // 1.0 is fully metallic
-    steelMaterial.roughness = 0.2; // A low value (0.0 to 0.3) for polished, shiny steel
-    this.ballChunk.material=steelMaterial;
+    this.ballChunk.material=ballMaterial;
     this.ballChunk.isVisible=false;
+    this.ballChunk.isPickable=false;
     const digitWidth = 0.15;
     const digitHeight = 0.25;
-    console.log("call createDigitMeshes");
     this.initCylinder();
     this.createDigitMeshes(digitWidth, digitHeight);
     this.setNumber(0);
@@ -26,9 +40,9 @@ class BallManager{
   initDivision(state){
     this.prod = state.randomXY();
     this.setNumber(this.prod);
-    state.state=StateTypes.division1;
-    console.log(state);
+    state.setStatus(StateTypes.division1);
     this.createBalls(this.prod);
+    this.erfolgBall.isVisible=false;
     return this.prod;
   }
 
@@ -36,6 +50,17 @@ class BallManager{
     var prod = state.randomXY();
   }
 
+  checkResult(scene, i, j, state){
+    if(i*j == this.prod){
+      this.erfolgBall.rotation.y=Math.PI*1.05;
+      state.setErfolg();
+    }
+    else{
+      this.erfolgBall.rotation.y=0;
+      state.setFehler();
+    }
+    this.erfolgBall.isVisible=true;
+  }
 
   ballMove(scene, i, j){
     const moveObject = (mesh, targetPosition) => {
@@ -43,7 +68,7 @@ class BallManager{
       const anim = new BABYLON.Animation(
         "moveAnim", 
         "position", 
-        60, // Frames per second
+        20, // Frames per second
         BABYLON.Animation.ANIMATIONTYPE_VECTOR3, 
         BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
       );
@@ -51,7 +76,7 @@ class BallManager{
       // 2. Define Keyframes
       const keys = [
         { frame: 0, value: mesh.position.clone() },
-        { frame: 60, value: targetPosition }
+        { frame: 30, value: targetPosition }
       ];
       anim.setKeys(keys);
 
@@ -65,12 +90,29 @@ class BallManager{
       scene.beginAnimation(mesh, 0, 60, false);
     };
     for (var cnt=0; cnt<this.prod; cnt++){
-      var ball = this.ballsVisible[cnt];
-      const posi = Math.max(0, 9-cnt%i);
-      const posj = Math.max(0, 9-Math.floor(cnt/i));
-      console.log("posi:", posi, " posj: ", posj);
+      var ball = this.ballsVisible[this.prod-cnt-1];
+      const posi =  9-cnt%i;
+      const posj =  9-Math.floor(cnt/i);
+      if(posj < 0){
+        moveObject(ball, ball.metadata['pos']);
+        continue;
+      }
       var pos = this.geom.positions[posi][posj];
-      console.log(pos);
+
+      // Apply directly to the body
+      if(Object.hasOwn(ball, "physicsBody") && ball.physicsBody != null){
+        ball.physicsBody.rotationQuaternion=null;
+        ball.physicsBody.dispose();
+      }
+      ball.rotationQuaternion=null;
+
+      ball.rotation.x=0;
+      ball.rotation.y=Math.PI;
+      ball.rotation.z=0;
+      if(cnt >= i * j){
+        ball.rotation.y=0;
+      }
+
       moveObject(ball, new BABYLON.Vector3(pos[0], pos[1], pos[2]));
     }
   }
@@ -112,7 +154,6 @@ class BallManager{
 
   createDigitMeshes(digitWidth, digitHeight){
     // Create a standard material to hold the texture
-    console.log("scene = ", this.scene);
     const digitMaterial = new BABYLON.StandardMaterial("digitMat", this.scene);
     digitMaterial.diffuseTexture = new BABYLON.Texture("digit_strip_300_50.png", this.scene);
     digitMaterial.specularColor = new BABYLON.Color3(1, 1, 1); // No shine
@@ -123,7 +164,6 @@ class BallManager{
     const digitMesh2 = BABYLON.MeshBuilder.CreatePlane("digit2", { width: digitWidth, height: digitHeight }, this.scene);
     const digitMesh3 = BABYLON.MeshBuilder.CreatePlane("digit3", { width: digitWidth, height: digitHeight }, this.scene);
 
-    console.log("baseY=",this.geom.baseY," digitWidth=", digitWidth);
     const digitBaseX = 0.65 + 2*digitWidth;
     const digitBaseY = 0.5+this.geom.baseY;
     const digitBaseZ = 0.28;
@@ -175,6 +215,17 @@ class BallManager{
     // Apply the red material
     multButton.material = greenMat;
   }
+  
+  createBall(x, instance){
+      const sphereAggregate = new BABYLON.PhysicsAggregate(instance, BABYLON.PhysicsShapeType.SPHERE, { mass:0.1, restitution: 0.05, linearDamping:0.99, angularDamping:0.99, friction:0.99 }, this.scene);
+      //sphereAggregate.material.friction=0.99;
+      sphereAggregate.material.restitution=0.01;
+      sphereAggregate.material.angularDamping= 0.99;
+      sphereAggregate.body.setLinearDamping(0.99);
+      sphereAggregate.body.setAngularDamping(0.99);
+      sphereAggregate.body.setLinearVelocity(new BABYLON.Vector3(0, -2, 0));
+      setTimeout(checkFalling, 200, sphereAggregate);
+  }
 
   createBalls(count){
     for (const ball of this.ballsVisible){
@@ -184,19 +235,14 @@ class BallManager{
 
     for(var x=0; x<count; x++){
       const instance = this.ballChunk.createInstance(`ballInstance${x}`);
-      instance.position.y = x*this.geom.size*0.8 + 0.5+this.geom.baseY ;
+      instance.position.y = 13*this.geom.size*0.9 + 0.5+this.geom.baseY ;
       instance.position.x = this.tubeX+this.geom.size/6 + (x%4) * this.geom.size/4 - this.geom.size/2;
       instance.position.z = this.tubeZ+this.geom.size/4 + (x%3) * this.geom.size/4 - this.geom.size*0.7;
       instance.isVisible=true;
+      instance.isPickable=false;
       this.ballsVisible.push(instance);
-      const sphereAggregate = new BABYLON.PhysicsAggregate(instance, BABYLON.PhysicsShapeType.SPHERE, { mass:0.1, restitution: 0.05, linearDamping:0.99, angularDamping:0.99, friction:0.99 }, this.scene);
-      //sphereAggregate.material.friction=0.99;
-      sphereAggregate.material.restitution=0.01;
-      sphereAggregate.material.angularDamping= 0.99;
-      sphereAggregate.body.setLinearDamping(0.99);
-      sphereAggregate.body.setAngularDamping(0.99);
-      sphereAggregate.body.setLinearVelocity(new BABYLON.Vector3(0, -5, 0));
-      setTimeout(checkFalling, 100, sphereAggregate);
+      var theObj=this;
+      setTimeout(function(){theObj.createBall(x, instance);},50*x);
     }
   }
 
@@ -239,10 +285,21 @@ class BallManager{
 }
 
 function checkFalling(agg){
-  if(agg && agg.body && agg.body.getLinearVelocity().y < -0.05){
+  if(agg && agg.body && agg.body.getLinearVelocity().y < -0.05 && agg.transformNode.position.y > -0.1){
     setTimeout(checkFalling, 100, agg);
     return;
   }
-  agg.dispose()
+  agg.rotationQuaternion=null;
+  var theObj=this;
+  setTimeout(function(){theObj.endFalling(agg);},2000);
 }
 
+function endFalling(agg){
+  var pos=agg.transformNode.position;
+  agg.rotationQuaternion=null;
+  //agg.rotation.x=0;
+  //agg.rotation.y=0;
+  //agg.rotation.z=0;
+  agg.transformNode.metadata = {'pos': new BABYLON.Vector3(pos.x, pos.y, pos.z)};
+  agg.dispose();
+}

@@ -57,7 +57,8 @@ body, html {
         division1: 10,
         division2: 11,
         multipl1: 20,
-        multipl2: 21
+        multipl2: 21,
+        checkResult: 99,
       };
 
       const StateTypeMessages={
@@ -65,11 +66,6 @@ body, html {
         [StateTypes.division1]: "Welche Mal-Aufgabe ergibt die Zahl?"
       }
 
-      function setStatus(state){
-        console.log("state = ", state);
-        console.log("stateMsg= ", StateTypeMessages[state]);
-        document.getElementById("status").innerHTML=StateTypeMessages[state];
-      }
 
       class State{
         constructor(bereich){
@@ -78,18 +74,26 @@ body, html {
         }
         setFehler(){
           this.fehler++;
+          this.setStatus(StateTypes.basis);
         }
         setErfolg(){
           this.erfolg++;
+          this.setStatus(StateTypes.basis);
         }
         reset(){
           this.x=0;
           this.y=0;
           this.fehler=0;
           this.erfolg=0;
-          this.state = StateTypes.basis;
+          this.setStatus(StateTypes.basis);
         }
 
+        setStatus(state){
+          this.state=state;
+          console.log("state = ", state);
+          console.log("stateMsg= ", StateTypeMessages[state]);
+          document.getElementById("status").innerHTML=StateTypeMessages[state] + '<br/>' + (this.erfolg+this.fehler) + " Versuche, <br/>" + this.fehler + " Fehler";
+        }
         randomXY(){
           this.x = 1+Math.floor(Math.random() * this.bereich);
           this.y = 1+Math.floor(Math.random() * this.bereich);
@@ -136,17 +140,10 @@ body, html {
         scene.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/studio.env", scene); 
 
         // Hemispheric light for general ambient illumination
-        new BABYLON.HemisphericLight("hemiLight", new BABYLON.Vector3(0, 1, 0), scene).intensity = 0.5;
+        new BABYLON.HemisphericLight("hemiLight", new BABYLON.Vector3(0, 3, 0), scene).intensity = 0.5;
 
         // Hemispheric light for general ambient illumination
         new BABYLON.HemisphericLight("hemiLight2", new BABYLON.Vector3(3, -3, 2), scene).intensity = 0.5;
-
-        // Directional light for strong highlights (crucial for PBR metallic look)
-        const dirLight = new BABYLON.DirectionalLight("dirLight", new BABYLON.Vector3(-0.5, -0.5, -1), scene);
-        dirLight.intensity = 2; // Increased for strong contrast
-
-        const dirLight2 = new BABYLON.DirectionalLight("dirLight2", new BABYLON.Vector3(0, 1, 0), scene);
-        dirLight2.intensity = 1; // Increased for strong contrast
 
         const boxwid = 3;
         var geomManager=new GeomManager(scene, boxwid, baseY, size, subdivisions, repetitionCount, startPosx, startPosz);
@@ -177,7 +174,6 @@ body, html {
                 if(state.state == StateTypes.basis && pickResult.pickedMesh.name == 'dividButton'){
                   var prod = ballManager.initDivision(state);
                   //glowLayer.addIncludedOnlyMesh(pickResult.pickedMesh); 
-                  setStatus(state.state);
                   return;
                 }
                 if(state.state == StateTypes.basis && pickResult.pickedMesh.name == 'multButton'){
@@ -191,6 +187,7 @@ body, html {
                   const j = 10-pos%10;
                   console.log(" pos",pos," i ", i, " j" , j);
                   ballManager.ballMove(scene, i,j);
+                  setTimeout(function(){ballManager.checkResult(scene, i, j, state);}, 2000);
                 }
               }
           }
