@@ -40,8 +40,8 @@ class BallManager{
   initDivision(state){
     this.prod = state.randomXY();
     this.setNumber(this.prod);
-    state.setStatus(StateTypes.division1);
-    this.createBalls(this.prod);
+    state.setState(StateTypes.falling);
+    this.createBalls(this.prod, state);
     this.erfolgBall.isVisible=false;
     return this.prod;
   }
@@ -224,10 +224,10 @@ class BallManager{
       sphereAggregate.body.setLinearDamping(0.99);
       sphereAggregate.body.setAngularDamping(0.99);
       sphereAggregate.body.setLinearVelocity(new BABYLON.Vector3(0, -2, 0));
-      setTimeout(checkFalling, 200, sphereAggregate);
+      setTimeout(checkFalling, 100, sphereAggregate);
   }
 
-  createBalls(count){
+  createBalls(count, state){
     for (const ball of this.ballsVisible){
       ball.dispose();
     }
@@ -242,8 +242,9 @@ class BallManager{
       instance.isPickable=false;
       this.ballsVisible.push(instance);
       var theObj=this;
-      setTimeout(function(){theObj.createBall(x, instance);},50*x);
+      setTimeout(function(){theObj.createBall(x, instance);},40*x);
     }
+    setTimeout(function(){state.setState(StateTypes.division1);},50*count+500);
   }
 
   initCylinder(){
@@ -291,7 +292,7 @@ function checkFalling(agg){
   }
   agg.rotationQuaternion=null;
   var theObj=this;
-  setTimeout(function(){theObj.endFalling(agg);},2000);
+  setTimeout(function(){theObj.endFalling(agg);},400);
 }
 
 function endFalling(agg){

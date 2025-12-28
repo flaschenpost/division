@@ -53,9 +53,10 @@ body, html {
       const engine = new BABYLON.Engine(canvas, true );
 
       const StateTypes={
-        basis:1,
+        basis: 1,
+        falling: 9, 
         division1: 10,
-        division2: 11,
+        moving: 11,
         multipl1: 20,
         multipl2: 21,
         checkResult: 99,
@@ -63,7 +64,9 @@ body, html {
 
       const StateTypeMessages={
         [StateTypes.basis]: "Drücke den roten Button zum Starten!",
-        [StateTypes.division1]: "Welche Mal-Aufgabe ergibt die Zahl?"
+        [StateTypes.falling]: "Die Kugeln rollen ein",
+        [StateTypes.division1]: "Welche Mal-Aufgabe ergibt die Zahl?",
+        [StateTypes.moving]: "Schaun wir mal!",
       }
 
 
@@ -74,21 +77,21 @@ body, html {
         }
         setFehler(){
           this.fehler++;
-          this.setStatus(StateTypes.basis);
+          this.setState(StateTypes.basis);
         }
         setErfolg(){
           this.erfolg++;
-          this.setStatus(StateTypes.basis);
+          this.setState(StateTypes.basis);
         }
         reset(){
           this.x=0;
           this.y=0;
           this.fehler=0;
           this.erfolg=0;
-          this.setStatus(StateTypes.basis);
+          this.setState(StateTypes.basis);
         }
 
-        setStatus(state){
+        setState(state){
           this.state=state;
           console.log("state = ", state);
           console.log("stateMsg= ", StateTypeMessages[state]);
@@ -185,7 +188,7 @@ body, html {
                   const pos = pickResult.thinInstanceIndex;
                   const i = 10-Math.floor(pos/10);
                   const j = 10-pos%10;
-                  console.log(" pos",pos," i ", i, " j" , j);
+                  state.setState(StateTypes.moving);
                   ballManager.ballMove(scene, i,j);
                   setTimeout(function(){ballManager.checkResult(scene, i, j, state);}, 2000);
                 }
