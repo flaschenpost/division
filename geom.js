@@ -80,6 +80,27 @@ class GeomManager{
     this.startPosz=startPosz;
   }
 
+  setColors(i,j){
+    // Create thin instance buffer for 100 instances (10x10 grid)
+    const instanceCount = this.repetitionCount*this.repetitionCount;
+    const colorData = new Float32Array(4 * instanceCount); // RGBA per instance
+    var index=0;
+
+    var posy = 0.1+this.baseY;
+    for (let x = 0; x < this.repetitionCount; x++) {
+      for (let z = 0; z < this.repetitionCount; z++) {
+        const f = 1 - 0.4*((x+z)%2);
+        const add = (x < i || z < j) ? -0.5 : +0.3;
+        colorData[index*4 + 0] = f+add;
+        colorData[index*4 + 1] = f+add;
+        colorData[index*4 + 2] = f+add;
+        colorData[index*4 + 3] = 1;
+        index++;
+      }
+    }
+    this.baseChunk.thinInstanceSetBuffer("color", colorData, 4);
+  }
+
   setWalls(){
     const sandTexture = new BABYLON.Texture("Texturelabs_Paper_302S_klein.jpg", this.scene);
     // 2. Create Brocade Texture
@@ -154,20 +175,19 @@ class GeomManager{
     frontwall.position.y = 0.05+this.baseY;
     frontwall.position.z = this.boxwid/2;
 
-    const baseChunk = BABYLON.MeshBuilder.CreateGround("sinkingGround", {
+    this.baseChunk = BABYLON.MeshBuilder.CreateGround("sinkingGround", {
       width: this.size,
       height: this.size,
       subdivisions: this.subdivisions,
       updatable: true // Crucial for modifying vertices later
     }, this.scene);
-    baseChunk.material = brocadeMaterial;
-    createSinks(baseChunk, this.size);
+    this.baseChunk.material = brocadeMaterial;
+    createSinks(this.baseChunk,this.size);
     //baseChunk.isVisible=false;
 
     // Create thin instance buffer for 100 instances (10x10 grid)
     const instanceCount = this.repetitionCount*this.repetitionCount;
     const matricesData = new Float32Array(16 * instanceCount);
-    const colorData = new Float32Array(4 * instanceCount); // RGBA per instance
     var m = BABYLON.Matrix.Identity(); 
     var index=0;
     this.positions=[];
@@ -183,20 +203,13 @@ class GeomManager{
         m.m[14] = posz;
         this.positions[x].push([posx, posy, posz]);
         m.copyToArray(matricesData, index*16);
-        const f = 1 - 0.4*((x+z)%2);
-        colorData[index*4 + 0] = f;
-        colorData[index*4 + 1] = f;
-        colorData[index*4 + 2] = f;
-        colorData[index*4 + 3] = 1;
         index++;
       }
     }
-    baseChunk.thinInstanceSetBuffer("matrix", matricesData, 16);
-    baseChunk.thinInstanceSetBuffer("color", colorData, 4);
-    baseChunk.isPickable = true; // Ensure the mesh can be picked
-    baseChunk.thinInstanceEnablePicking = true;
-    console.log("positions: ", this.positions);
-    return baseChunk;
+    this.baseChunk.thinInstanceSetBuffer("matrix", matricesData, 16);
+    this.setColors(0,0);
+    this.baseChunk.isPickable = true; // Ensure the mesh can be picked
+    this.baseChunk.thinInstanceEnablePicking = true;
 
     /*
   const flatChunk = BABYLON.MeshBuilder.CreateGround("flatGround", {
